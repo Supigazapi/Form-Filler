@@ -170,7 +170,7 @@ function wrap(f, s) {
   const out = [], room = f.w - 5;
   for (const para of String(f.value).split('\n')) {
     let line = '';
-    for (const word of para.split(/(?<=\s)/)) {
+    for (const word of (para.match(/\S*\s|\S+$/g) || [''])) {
       if (measure((line + word).trimEnd(), s) <= room) { line += word; continue; }
       if (line) { out.push(line); line = ''; }
       let w = word;

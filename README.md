@@ -4,7 +4,9 @@ Fill in PDF forms in your browser. Open a PDF and text boxes appear on the blank
 
 ## Use it
 
-Download `PDF Form Filler.html` and double-click it. There is nothing to install, and it works offline.
+Open <https://supigazapi.github.io/Form-Filler/> on a computer or phone.
+
+To use it offline, download `PDF Form Filler.html` and double-click it. There is nothing to install.
 
 ## What it does
 
@@ -28,7 +30,7 @@ PDFs are processed in the browser and are never uploaded. The page's content sec
 
 ## Change the code
 
-Edit the files in `src`, then rebuild the single HTML file with [Node.js](https://nodejs.org):
+Edit the files in `src`, then rebuild `PDF Form Filler.html` and `index.html` (the same page, for the website) with [Node.js](https://nodejs.org):
 
 ```
 node src/build.js

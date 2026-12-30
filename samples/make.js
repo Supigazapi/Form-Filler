@@ -1,0 +1,58 @@
+const fs=require('fs'),{PDFDocument,StandardFonts,rgb,degrees}=require('../src/lib/pdf-lib.min.js');
+const k=rgb(0,0,0);
+async function flat(rot){const d=await PDFDocument.create(),f=await d.embedFont('Helvetica'),b=await d.embedFont('Helvetica-Bold'),p=d.addPage([595,842]);
+ const t=(s,x,y,z=10,ff=f)=>p.drawText(s,{x,y:842-y,size:z,font:ff}),l=(x,y,x2,w=.7)=>p.drawLine({start:{x,y:842-y},end:{x:x2,y:842-y},thickness:w}),r=(x,y,w,h)=>p.drawRectangle({x,y:842-y-h,width:w,height:h,borderWidth:.7,borderColor:k});
+ t('MEMBERSHIP FORM',50,60,24,b);l(50,72,545,1.2);
+ t('Please complete every section in block letters and return the form to the front desk. Office hours are 9 to 5.',50,92);
+ t('Full name:',50,125);l(105,127,330);t('Date of birth:',345,125);l(415,127,545);
+ t('Email: ______________________________   Phone: ____________________',50,155);
+ t('Home address:',50,185);l(125,187,545);
+ t('City:',50,212);l(80,214,240);t('Postal code:',255,212);l(320,214,420);t('Country:',430,212);l(475,214,545);
+ t('Emergency contact name',50,240);l(170,242,400);
+ t('Member number',50,275);for(let i=0;i<8;i++)r(140+i*18,262,18,18);
+ t('Membership type:',50,310);['Adult','Student','Senior'].forEach((s,i)=>{r(150+i*90,301,11,11);t(s,166+i*90,310)});
+ t('Newsletter:',50,335);['Yes','No'].forEach((s,i)=>{p.drawEllipse({x:155+i*90,y:842-331,xScale:5.5,yScale:5.5,borderWidth:.7,borderColor:k});t(s,166+i*90,335)});
+ t('Section 2: Previous clubs',50,365,12,b);l(50,369,545,.7);
+ const xs=[50,220,340,440,545];p.drawRectangle({x:50,y:842-400,width:495,height:20,color:rgb(.88,.9,.93)});
+ for(let i=0;i<=4;i++)l(50,380+i*20,545);xs.forEach(x=>p.drawLine({start:{x,y:842-380},end:{x,y:842-460},thickness:.7}));
+ ['Club','City','From','To'].forEach((s,i)=>t(s,xs[i]+4,394));
+ t('Comments',50,485);r(50,490,495,70);
+ t('Favourite sport ................................................ Years played ....................',50,590);
+ t('I confirm that the information above is correct.',50,625);t('Signature',50,690);l(50,678,250);t('Date',350,690);l(350,678,545);
+ t('Notes:',50,720);l(50,742,545);l(50,762,545);l(50,782,545);
+ if(!rot)return d.save();const o=await PDFDocument.create(),[e]=await o.embedPdf(await d.save()),q=o.addPage([842,595]);q.drawPage(e,{x:842,y:0,rotate:degrees(90)});q.setRotation(degrees(90));return o.save()}
+async function gov(){const d=await PDFDocument.create(),f=await d.embedFont('Helvetica'),b=await d.embedFont('Helvetica-Bold'),p=d.addPage([612,792]);
+ const t=(s,x,y,z=7.5,ff=f)=>p.drawText(s,{x,y:792-y,size:z,font:ff}),r=(x,y,w,h,o={})=>p.drawRectangle({x,y:792-y-h,width:w,height:h,borderWidth:.6,borderColor:k,...o});
+ t('Employee Record DOB BOOKING',40,50,28,b);r(40,70,532,16,{color:rgb(.2,.2,.25)});p.drawText('PART A  PERSONAL DETAILS',{x:45,y:792-81,size:9,font:b,color:rgb(1,1,1)});
+ [['1. First name',40,170],['2. Last name',210,170],['3. Date of birth',380,192]].forEach(([s,x,w])=>{r(x,86,w,32);t(s,x+3,95)});
+ [['4. Address (number, street)',40,332],['5. City',372,200]].forEach(([s,x,w])=>{r(x,118,w,32);t(s,x+3,127)});
+ r(40,150,266,18);t('Phone:',44,162,9);r(306,150,266,18);t('Email:',310,162,9);
+ r(40,168,130,18);t('Company',44,180,9);r(170,168,402,18);r(40,186,130,18);t('Job title',44,198,9);r(170,186,402,18);
+ r(40,215,532,60,{});['Important: read this notice before you sign. Giving false information may','lead to your application being refused. Keep a copy of this form for your','own records and contact the office if any of your details change.'].forEach((s,i)=>t(s,48,232+i*14,10));
+ r(40,290,532,130,{color:rgb(.9,.94,.98),borderWidth:0});t('Contact preference',50,306,10,b);
+ ['Work phone','Work email'].forEach((s,i)=>{t(s,50,330+i*28,10);r(130,317+i*28,200,18,{color:rgb(1,1,1),borderWidth:0})});
+ t('[ ] Post    [ ] Email    ( ) None',50,392,10);
+ t('Contents ................................. 12',50,450,10);
+ return d.save()}
+async function acro(){const d=await PDFDocument.create(),f=await d.embedFont('Helvetica'),p=d.addPage([595,842]),F=d.getForm();
+ const t=(s,x,y)=>p.drawText(s,{x,y:842-y,size:10,font:f});
+ t('Name',50,60);const a=F.createTextField('f1_01');a.addToPage(p,{x:120,y:842-65,width:200,height:18});
+ t('Email',50,90);const e=F.createTextField('f1_02');e.setText('old@example.com');e.addToPage(p,{x:120,y:842-95,width:200,height:18});
+ t('Country',50,120);const c=F.createDropdown('ctry');c.addOptions(['India','Japan','Peru']);c.addToPage(p,{x:120,y:842-125,width:200,height:18});
+ t('Agree',50,150);F.createCheckBox('agree').addToPage(p,{x:120,y:842-153,width:12,height:12});
+ t('Size  S      M',50,180);const g=F.createRadioGroup('size');g.addOptionToPage('S',p,{x:92,y:842-183,width:11,height:11});g.addOptionToPage('M',p,{x:120,y:842-183,width:11,height:11});
+ t('Notes',50,210);const n=F.createTextField('notes');n.enableMultiline();n.addToPage(p,{x:120,y:842-280,width:300,height:75});return d.save()}
+async function checks(){const d=await PDFDocument.create(),f=await d.embedFont('Helvetica'),z=await d.embedFont('ZapfDingbats'),p=d.addPage([595,842]),F=d.getForm();
+ const t=(s,x,y,g=10,ff=f)=>p.drawText(s,{x,y:842-y,size:g,font:ff}),r=(x,y,w,h,o={})=>p.drawRectangle({x,y:842-y-h,width:w,height:h,borderWidth:.7,borderColor:k,...o});
+ ['a','b','c'].forEach((n,i)=>{t('Native '+n,50,60+i*25);F.createTextField(n).addToPage(p,{x:120,y:842-65-i*25,width:200,height:18})});
+ t('Drawn next to real fields',50,140);r(200,131,11,11);t('Yes',216,140);r(260,131,11,11);t('No',276,140);
+ t('Symbol font',50,170);['❏','❑','❒'].forEach((c,i)=>{t(c,200+i*60,170,12,z);t('Opt '+i,214+i*60,170)});
+ t('Tiny',50,200);r(200,193,6,6);t('One',212,200);r(260,193,6,6);t('Two',272,200);
+ t('Large',50,235);r(200,215,25,25);t('One',232,235);
+ t('Grey',50,270);r(200,261,11,11,{color:rgb(.93,.93,.93),borderColor:rgb(.6,.6,.6)});t('One',216,270);
+ t('Rounded',50,300);p.drawSvgPath('M3 0H9Q12 0 12 3V9Q12 12 9 12H3Q0 12 0 9V3Q0 0 3 0Z',{x:200,y:842-290,borderWidth:.7,borderColor:k});t('One',218,300);
+ t('Brackets',50,330);t('[] One  [ ] Two  [_] Three  ( ) Four',200,330);
+ t('BOOKED GOOD DOOR 0800 QUOTA',50,380,26);t('Ordinary words: Door OOO 0000 BOOKED should stay clear.',50,410,12);
+ r(50,430,300,60);[1,2].forEach(i=>p.drawLine({start:{x:50,y:842-430-i*20},end:{x:350,y:842-430-i*20},thickness:.7}));p.drawLine({start:{x:330,y:842-430},end:{x:330,y:842-490},thickness:.7});['I agree to the terms','I am over 18','Send me news'].forEach((s,i)=>t(s,55,444+i*20));
+ return d.save()}
+(async()=>{for(const[n,x]of Object.entries({'flat':await flat(),'rotated':await flat(90),'gov':await gov(),'acro':await acro(),'checks':await checks()}))fs.writeFileSync(__dirname+'/'+n+'.pdf',x)})();

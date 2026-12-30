@@ -192,7 +192,13 @@ function detectFields(img, S, texts) {
     const x0 = biggest[0] + (hasText ? 2 * S : 0), x1 = biggest[1];
     let h = reach;
     while (h < 14 * S && top - h > 1 && !inkIn(x0, top - h - 1, x1, top - h)) h++;
-    lineFields.push({ type: 'text', x: x0 / S, y: (top - h) / S + 0.5, w: (x1 - x0) / S, h: h / S + 0.5, line: true });
+    lineFields.push({ type: 'text', x: x0 / S, y: (top - h) / S + 0.5, w: (x1 - x0) / S, h: h / S + 0.5, line: true, dots: dotted(s), top: s.y0 / S });
+  }
+  // a dotted or dashed rule has gaps in even its fullest row
+  function dotted(s) {
+    let most = 0;
+    for (let y = s.y0; y < s.y1; y++) most = Math.max(most, inkIn(s.x0, y, s.x1, y + 1));
+    return !scanned && most < (s.x1 - s.x0) * 0.88;
   }
   out.push(...lineFields);
 
@@ -239,7 +245,12 @@ function detectFields(img, S, texts) {
       if (/^[\[(]/.test(m[0])) { const c = Math.max(6, Math.min(t.h, 11, b - a + 1)); out.push({ type: 'check', x: (a + b) / 2 - c / 2, y: t.y + t.h / 2 - c / 2, w: c, h: c }); }
       // dots followed by a page number are a table of contents
       else if (b - a >= 20 && !/^\s*\d{1,4}\s*$/.test(t.str.slice(m.index + m[0].length) || nextText(t))) {
-        const h = 14; out.push({ type: 'text', x: a, y: t.y + t.h - h + 0.5, w: b - a, h, line: true, dots: true });
+        const h = 14, base = t.y + t.h / 1.1;
+        // where the dots are actually printed: usually on the baseline, sometimes below it
+        let top = Math.round((base - t.h * 0.3) * S);
+        const end = (base + t.h * 0.5) * S;
+        while (top < end && !inkIn((a + 2) * S, top, (b - 2) * S, top + 1)) top++;
+        out.push({ type: 'text', x: a, y: t.y + t.h - h + 0.5, w: b - a, h, line: true, dots: true, top: top < end ? top / S : base - 1 });
       }
     }
   }
@@ -266,7 +277,7 @@ function detectFields(img, S, texts) {
 /* The printed words that describe a blank: left of it, else above, else below. */
 function labelFor(f, texts, all) {
   texts = splitRuns(texts);
-  const words = texts.filter(t => /[^\s_.…]/.test(t.str));
+  const words = texts.filter(t => /[\p{L}\p{N}]/u.test(t.str));   // a lone ":" is not a label
   const clean = s => s.replace(/[_…]+|\.{3,}/g, ' ').replace(/\s+/g, ' ').trim();
   const cy = f.y + f.h / 2;
   const row = words.filter(t => Math.min(t.y + t.h, f.y + f.h + 2) - Math.max(t.y, f.y) > t.h * 0.4);
@@ -294,13 +305,15 @@ function labelFor(f, texts, all) {
 function alignToLabel(f, texts) {
   if (f.type !== 'text' || f.multi) return;
   const bottom = f.y + f.h;
-  const near = splitRuns(texts).filter(t => /[\p{L}\p{N}]/u.test(t.str)).map(t => ({ t, base: t.y + t.h / 1.1 }))
-    .filter(({ t, base }) => base > bottom - (f.line ? 7 : f.h * 0.75) && base < bottom + 3 && t.x + t.w < f.x + 4 && f.x - t.x - t.w < 150)
+  const near = splitRuns(texts).filter(t => /[\p{L}\p{N}:]/u.test(t.str)).map(t => ({ t, base: t.y + t.h / 1.1 }))
+    .filter(({ t, base }) => base > bottom - (f.dots ? 9 : f.line ? 7 : f.h * 0.75) && base < bottom + 3 && t.x + t.w < f.x + 4 && f.x - t.x - t.w < 150)
     .sort((a, b) => (b.t.x + b.t.w) - (a.t.x + a.t.w))[0];
   const s = near ? Math.max(9, Math.min(13, near.t.h / 1.1)) : 11;
   if (f.line) {
-    // dots sit on the baseline itself, so lift the text until its tails (g, j, y) clear them
-    const base = (near ? near.base : bottom - 2) - (f.dots ? 0.22 * s + 1.4 : 0), mid = base - 0.35 * s;
+    // level with the label or ":" beside it; only when dots are printed on that same level, lift just enough
+    // for tails (g, j, y) to clear them
+    const onDots = f.dots && !(near && f.top - near.base >= 1.7);
+    const base = onDots ? f.top - 0.22 * s - 0.4 : near ? near.base : bottom - 2, mid = base - 0.35 * s;
     const low = f.dots ? base + 0.28 * s : Math.max(bottom, base + 0.28 * s);
     f.h = 2 * (low - mid); f.y = low - f.h; f.drop = low - base; f.auto = s;
   } else if (near && near.base + 0.2 * s < bottom + 1 && near.base - 0.75 * s > f.y - 1) { f.drop = bottom - near.base; f.auto = s; }

@@ -23,9 +23,9 @@ async function openPdf(bytes, name) {
       busy('Opening…'); give(pw);
     };
     const pdf = await task.promise;
-    if (doc) doc.pages.forEach(p => URL.revokeObjectURL(p.url));
+    if (doc) { doc.pages.forEach(p => { inView.unobserve(p.el); blurPage(p); URL.revokeObjectURL(p.url); }); doc.pdf.destroy(); }
     fields = []; active = null; nextId = 1; dirty = false;
-    doc = { name, bytes, pages: [], locked };
+    doc = { name, bytes, pdf, pages: [], locked };
     $('pages').textContent = '';
     document.body.classList.add('has-doc');
     $('filename').textContent = name;
@@ -33,8 +33,8 @@ async function openPdf(bytes, name) {
       busy(pdf.numPages > 1 ? `Finding blanks: page ${i} of ${pdf.numPages}` : 'Finding blanks…');
       await loadPage(await pdf.getPage(i), i - 1);
     }
-    pdf.destroy();
     fitWidth();
+    doc.pages.forEach(p => inView.observe(p.el));
     const n = fields.length;
     status();
     toast(n ? `Found ${n} ${n === 1 ? 'blank' : 'blanks'}. Click one and type.` : 'No blanks found. Double-click the page anywhere to add a text box.', null, n ? 4000 : 8000);
@@ -97,7 +97,7 @@ async function loadPage(page, index) {
   const im = new Image(); im.src = url; im.alt = `Page ${index + 1}`; im.draggable = false;
   el.append(im);
   const lines = texts.map(t => ({ x: t.x * k, w: t.w * k, size: t.h / 1.1 * k, base: (t.y + t.h / 1.1) * k }));
-  doc.pages.push({ lines, vp, w: vp.width, h: vp.height, k, el, url });
+  doc.pages.push({ source: page, lines, vp, w: vp.width, h: vp.height, k, el, url });
   $('pages').append(el);
   el.addEventListener('pointerdown', pageDown);
   el.addEventListener('pointermove', moveGhost);
@@ -150,7 +150,8 @@ function addField(f) {
   }
   inp.setAttribute('aria-label', f.type === 'image' ? 'Signature' : f.label || (f.type === 'check' ? 'Tick box' : 'Text box'));
   if (f.label && f.type !== 'image') inp.title = f.label;
-  inp.onfocus = () => select(f);
+  inp.onfocus = () => { if (active !== f) select(f); };
+  if (f.type === 'check') inp.oncontextmenu = e => { e.preventDefault(); select(f, true); };
   f.inp = inp; el.append(inp);
   doc.pages[f.page].el.append(el);
   paint(f);
@@ -189,7 +190,11 @@ function paint(f) {
   const z = zoom, st = f.el.style;
   st.left = f.x * z + 'px'; st.top = f.y * z + 'px'; st.width = f.w * z + 'px'; st.height = f.h * z + 'px';
   f.el.classList.toggle('filled', !!f.value);
-  if (f.type === 'check') { f.inp.setAttribute('aria-checked', f.value); f.inp.innerHTML = f.value ? '<svg viewBox="0 0 10 10"><path d="M1.6 5.4 4 7.9 8.5 2.2"/></svg>' : ''; return; }
+  if (f.type === 'check') {
+    // small boxes get a bigger click area, stopping halfway to any neighbour
+    const gap = Math.min(...fields.filter(o => o !== f && o.page === f.page).map(o => Math.max(o.x - f.x - f.w, f.x - o.x - o.w, o.y - f.y - f.h, f.y - o.y - o.h)));
+    st.setProperty('--pad', clamp(Math.min((34 - Math.min(f.w, f.h) * z) / 2, gap * z / 2), 0, 14) + 'px');
+    f.inp.setAttribute('aria-checked', f.value); f.inp.innerHTML = f.value ? '<svg viewBox="0 0 10 10"><path d="M1.6 5.4 4 7.9 8.5 2.2"/></svg>' : ''; return; }
   if (f.type === 'image') return;
   if (f.inp.value !== f.value) f.inp.value = f.value;
   const s = textSize(f) * z;
@@ -206,12 +211,17 @@ function paint(f) {
   });
 }
 
-function select(f) {
+/* The toolbar and resize dot would cover small tick boxes, so a found one shows them only on right-click. */
+function select(f, withTools) {
   if (active && active !== f) active.el.classList.remove('active');
   active = f;
   $('tools').hidden = !f;
   if (!f) return;
   f.el.classList.add('active');
+  if (f.type === 'check' && !f.added && !withTools) {
+    $('tools').hidden = $('grip').hidden = true; document.body.append($('tools'), $('grip'));
+    return;
+  }
   const sized = f.type === 'text' || f.type === 'comb';
   $('smaller').hidden = $('bigger').hidden = !sized;
   f.el.append($('tools'), $('grip'));
@@ -312,10 +322,52 @@ $('add-text').onclick = () => setTool(tool === 'text' ? null : 'text');
 $('add-check').onclick = () => setTool(tool === 'check' ? null : 'check');
 $('add-sign').onclick = () => { if (tool === 'image') setTool(null); else openSign(); };
 
+/* ---------- sharp pages ----------
+   The picture made while looking for blanks is only a stand-in. Pages in view are redrawn
+   from the PDF itself at the exact size on screen, so print stays crisp at any zoom. */
+const MAX_PIXELS = 16e6;   // phones refuse bigger canvases
+async function drawPage(p, scale) {
+  scale = Math.min(scale, Math.sqrt(MAX_PIXELS / (p.w * p.h)));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(p.w * scale); cv.height = Math.round(p.h * scale);
+  const task = p.source.render({
+    canvasContext: cv.getContext('2d'), viewport: p.source.getViewport({ scale }),
+    transform: [cv.width / (p.w * scale), 0, 0, cv.height / (p.h * scale), 0, 0], annotationMode: pdfjsLib.AnnotationMode.ENABLE_FORMS });
+  return { cv, task };
+}
+async function sharpen(p) {
+  const want = zoom * devicePixelRatio;
+  if (p.sharpAt === want) return;
+  p.sharpAt = want; p.task?.cancel();
+  try {
+    const { cv, task } = await drawPage(p, want);
+    if (p.sharpAt !== want) { task.cancel(); task.promise.catch(() => {}); return; }
+    p.task = task;
+    await task.promise;
+    if (p.sharpAt !== want) return;
+    p.canvas?.remove(); p.canvas = cv; p.el.querySelector('img').after(cv);
+  } catch (e) { if (e.name !== 'RenderingCancelledException') { console.warn(e); p.sharpAt = null; } }
+}
+function blurPage(p) { p.task?.cancel(); p.canvas?.remove(); if (p.canvas) p.canvas.width = 0; p.canvas = p.sharpAt = p.task = null; }
+const inView = new IntersectionObserver(list => {
+  for (const e of list) {
+    const p = doc && doc.pages.find(p => p.el === e.target);
+    if (!p) continue;
+    p.seen = e.isIntersecting;
+    if (p.seen) sharpen(p); else blurPage(p);
+  }
+}, { root: $('stage'), rootMargin: '500px' });
+let sharpTimer;
+function sharpenSoon() { clearTimeout(sharpTimer); sharpTimer = setTimeout(() => doc && doc.pages.forEach(p => { if (p.seen) sharpen(p); }), 120); }
+addEventListener('resize', sharpenSoon);
+
 /* ---------- zoom ---------- */
 function setZoom(z) {
   zoom = clamp(z, 0.1, 4);
-  for (const p of doc.pages) { p.el.style.width = p.w * zoom + 'px'; p.el.style.height = p.h * zoom + 'px'; }
+  // whole screen pixels, so the page is never stretched by a fraction
+  const px = devicePixelRatio, size = v => Math.round(v * zoom * px) / px + 'px';
+  for (const p of doc.pages) { p.el.style.width = size(p.w); p.el.style.height = size(p.h); }
+  sharpenSoon();
   fields.forEach(paint);
   $('zoom').textContent = Math.round(zoom * 100) + '%';
 }
@@ -444,7 +496,10 @@ async function buildPdf() {
     // locked or unusual file: rebuild it from the page pictures
     out = await PDFDocument.create();
     for (const p of doc.pages) {
-      const im = await out.embedPng(new Uint8Array(await (await fetch(p.url)).arrayBuffer()));
+      const { cv, task } = await drawPage(p, 300 / 72);   // print quality
+      await task.promise;
+      const im = await out.embedPng(new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/png'))).arrayBuffer()));
+      cv.width = 0;
       out.addPage([p.w, p.h]).drawImage(im, { x: 0, y: 0, width: p.w, height: p.h });
     }
   }

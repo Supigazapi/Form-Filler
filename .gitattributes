@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.pdf binary
 src/lib/* -text
+src/fonts/*.ttf binary
+*.png binary

@@ -6,9 +6,20 @@
 <!-- Local only: the browser refuses every internet request from this page. blob: and data: are things already in memory. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src blob: data:; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ffffff">
+<script>
+// before anything is drawn, so a dark screen never flashes white
+{ let t; try { t = localStorage.getItem('pdf-filler-theme'); } catch {}
+  document.documentElement.dataset.theme = t === 'dark' || t === 'light' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }
+</script>
 <title>PDF Form Filler</title>
+<link rel="icon" type="image/svg+xml" href="/*ICON*/">
 <style>
-:root { --ink: #1b2430; --muted: #5c6875; --line: #d5dae0; --bar: #fff; --desk: #e6e9ed; --blue: #1f5fd1; --blue-ink: #fff; --hover: #eef1f5; }
+:root { --ink: #1b2430; --muted: #5c6875; --line: #d5dae0; --bar: #fff; --desk: #e6e9ed; --blue: #1f5fd1; --blue-ink: #fff; --blue-hover: #184fb0; --hover: #eef1f5;
+  --card: #fff; --input: #fff; --edge: #aeb7c1; --dash: #a9b4c0; --on: #dfe9fb; --on-ink: #174aa6; --tint: #f3f7ff; --pop: #1b2430; --veil: #e6e9edcc; color-scheme: light; }
+/* The app goes dark; the form stays white, like the PDF you will save. */
+:root[data-theme=dark] { --ink: #e7ebf0; --muted: #a3afbc; --line: #37424e; --bar: #1c232b; --desk: #11161b; --blue: #2f6fe0; --blue-hover: #4480ea; --hover: #2a343f;
+  --card: #1c232b; --input: #141a20; --edge: #566270; --dash: #566270; --on: #203a66; --on-ink: #b9d2ff; --tint: #1f2c40; --pop: #3a4653; --veil: #11161bcc; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
@@ -20,29 +31,49 @@ button { cursor: pointer; }
 header { display: flex; align-items: center; gap: 6px; padding: 8px 14px; background: var(--bar); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .btn { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; background: none; white-space: nowrap; }
 .btn:hover { background: var(--hover); }
-.btn[aria-pressed=true] { background: #dfe9fb; color: #174aa6; border-color: var(--blue); }
+.btn[aria-pressed=true]:not(.theme) { background: var(--on); color: var(--on-ink); border-color: var(--blue); }
 .btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .btn.main { background: var(--blue); color: var(--blue-ink); font-weight: 600; }
-.btn.main:hover { background: #184fb0; }
+.btn.main:hover { background: var(--blue-hover); }
+:root:not([data-theme=dark]) .sun, :root[data-theme=dark] .moon { display: none; }
+#start .theme { position: fixed; top: 12px; right: 12px; min-height: 40px; }
 .btn.line { border-color: var(--line); }
 .btn:disabled { opacity: .45; cursor: default; }
 .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
-.file { min-width: 0; margin: 0 auto 0 6px; line-height: 1.25; }
-#filename { font-weight: 600; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file { flex: 1 1 0; min-width: 90px; margin: 0 6px; line-height: 1.25; }
+#filename { font-weight: 600; min-width: 0; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.name .btn { min-height: 24px; padding: 0 5px; } .name .btn svg { width: 14px; height: 14px; }
+#new-name { position: relative; z-index: 2; flex: none; width: 260px; height: 26px; padding: 0 6px; border: 1px solid var(--blue); border-radius: 4px; background: var(--input); font-weight: 600; }
 #count { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 #zoom { min-width: 58px; justify-content: center; font-variant-numeric: tabular-nums; }
-body:not(.has-doc) header { display: none; }
+body:not(.has-doc) :is(header, #format) { display: none; }
+#format { display: flex; align-items: center; gap: 12px; padding: 5px 14px; background: var(--bar); border-bottom: 1px solid var(--line); overflow-x: auto; flex-shrink: 0; }
+#format > * { flex-shrink: 0; }
+#scope { width: 62px; color: var(--muted); font-size: 13px; }
+#font { height: 34px; padding: 0 6px; border: 1px solid var(--edge); border-radius: 6px; background: var(--input); max-width: 250px; }
+.group { display: flex; align-items: center; gap: 2px; }
+.group .btn { padding: 0; width: 34px; min-height: 34px; justify-content: center; }
+#size { width: 48px; height: 34px; border: 1px solid var(--edge); border-radius: 6px; text-align: center; background: var(--input); font-variant-numeric: tabular-nums; }
+#size.auto { color: var(--muted); }
+#format .btn.line { min-height: 34px; gap: 4px; }
+#apply-all svg { width: 13px; height: 13px; }
+#apply-all.idle { color: var(--muted); }
+#apply-menu { position: fixed; z-index: 18; width: 230px; padding: 6px; background: var(--card); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 8px 28px #0004; }
+#apply-menu p { margin: 4px 10px 6px; color: var(--muted); font-size: 13px; }
+#apply-menu button { display: block; width: 100%; min-height: 38px; padding: 0 10px; border: 0; border-radius: 5px; background: none; text-align: left; }
+#apply-menu button:hover { background: var(--hover); }
 
 #stage { flex: 1; overflow: auto; position: relative; }
 #pages { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 24px 0 90px; min-width: max-content; }
 body:not(.has-doc) #pages { display: none; }
-.page { position: relative; background: #fff; box-shadow: 0 1px 4px #0003; }
+.page { position: relative; color-scheme: light; color: #1b2430; background: #fff; box-shadow: 0 1px 4px #0003; }
 .page > img { display: block; width: 100%; height: 100%; user-select: none; }
 .page > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .placing .page, .placing .page * { cursor: crosshair !important; }
 
 .field { position: absolute; }
-.field > input, .field > textarea, .field > select, .field > button { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 2px; background: #3b82f629; color: #0d1433; font-family: Helvetica, Arial, sans-serif; outline: 0; }
+.field > input, .field > textarea, .field > select, .field > button { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 2px; background: #3b82f629; color: #0d1433; outline: 0; font-kerning: none; font-variant-ligatures: none; text-rendering: geometricPrecision; letter-spacing: 0; }
 .field > input { line-height: 1; }
 .field > textarea { resize: none; line-height: 1.2; overflow: hidden; display: block; }
 .field:hover > :is(input, textarea, select, button) { background: #3b82f642; }
@@ -55,14 +86,14 @@ body:not(.has-doc) #pages { display: none; }
 .field.image img { width: 100%; height: 100%; display: block; }
 .field.comb > input { color: transparent; caret-color: transparent; }
 .field.comb > input::selection { background: none; }
-.cells { position: absolute; inset: 0; display: flex; z-index: 1; pointer-events: none; font-family: Helvetica, Arial, sans-serif; color: #0d1433; line-height: 1; }
+.cells { position: absolute; inset: 0; display: flex; z-index: 1; pointer-events: none; color: #0d1433; line-height: 1; }
 .cells span { flex: 1; display: grid; place-items: center; }
 .comb.active .cells .next { box-shadow: inset 0 -2px var(--blue); }
 .active { z-index: 5; }
 .field.over > :is(input, textarea) { box-shadow: 0 0 0 2px #c62828; }
 .flash > * { transition: background .3s; background: #ffe58a !important; }
 
-#tools { position: absolute; bottom: calc(100% + 7px); left: -2px; display: flex; background: var(--ink); color: #fff; border-radius: 6px; padding: 3px; z-index: 6; }
+#tools { position: absolute; bottom: calc(100% + 7px); left: -2px; display: flex; background: var(--pop); color: #fff; border-radius: 6px; padding: 3px; z-index: 6; }
 #tools.under { bottom: auto; top: calc(100% + 7px); }
 #tools button { border: 0; background: none; color: inherit; min-width: 32px; height: 30px; border-radius: 4px; display: grid; place-items: center; font: 600 13px "Segoe UI", system-ui, sans-serif; }
 #tools button:hover { background: #ffffff26; }
@@ -70,52 +101,74 @@ body:not(.has-doc) #pages { display: none; }
 #move { cursor: grab !important; touch-action: none; }
 #grip { position: absolute; right: -8px; bottom: -8px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; background: var(--blue); cursor: nwse-resize; touch-action: none; z-index: 6; }
 
-#start { flex: 1; display: grid; place-items: center; padding: 24px; }
+#start { flex: 1; display: flex; padding: 24px; overflow: auto; }
+.front { width: min(560px, 100%); margin: auto; }
+#forms { margin-top: 28px; }
+.forms-head { display: flex; align-items: center; justify-content: space-between; }
+#forms h2 { margin: 0; font-size: 18px; }
+#forms p { margin: 2px 0 10px; color: var(--muted); font-size: 13px; }
+#form-list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#form-list li { display: flex; align-items: center; gap: 2px; padding-right: 8px; }
+#form-list li + li { border-top: 1px solid var(--line); }
+.open-form { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 10px 12px; border: 0; background: none; text-align: left; }
+.open-form:hover { background: var(--hover); }
+.open-form:focus-visible { outline-offset: -2px; }
+.open-form img { width: 40px; height: 54px; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 3px; background: #fff; }
+.open-form span { min-width: 0; }
+.open-form b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.open-form small { color: var(--muted); font-size: 13px; }
+#form-list .btn { min-height: 40px; }
+.btn.danger { background: #c62828; } .btn.danger:hover { background: #a81f1f; }
 .has-doc #start { display: none; }
 body:not(.has-doc) #stage { display: none; }
-.drop { width: min(560px, 100%); background: #fff; border: 2px dashed #a9b4c0; border-radius: 10px; padding: 44px 36px; text-align: center; }
-.drag .drop { border-color: var(--blue); background: #f3f7ff; }
+.drop { width: min(560px, 100%); background: var(--card); border: 2px dashed var(--dash); border-radius: 10px; padding: 44px 36px; text-align: center; }
+.drag .drop { border-color: var(--blue); background: var(--tint); }
 .drag.has-doc #stage { box-shadow: inset 0 0 0 4px var(--blue); }
+.logo { display: block; margin: 0 auto 14px; }
 .drop h1 { font-size: 25px; line-height: 1.25; margin: 0 0 8px; text-wrap: balance; }
 .drop p { margin: 0 auto 22px; color: var(--muted); max-width: 44ch; }
 .drop .btn { font-size: 15px; min-height: 44px; padding: 0 20px; }
 .drop small { display: block; margin-top: 20px; color: var(--muted); font-size: 13px; }
 
-dialog { border: 0; border-radius: 10px; padding: 24px; width: min(560px, calc(100vw - 24px)); color: var(--ink); box-shadow: 0 12px 50px #0005; }
-dialog::backdrop { background: #1b243080; }
+dialog { border: 0; border-radius: 10px; padding: 24px; width: min(560px, calc(100vw - 24px)); color: var(--ink); background: var(--card); box-shadow: 0 12px 50px #0005; }
+dialog::backdrop { background: #0c1117a0; }
 dialog h2 { margin: 0 0 4px; font-size: 19px; }
 dialog p { margin: 0 0 16px; color: var(--muted); }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
 .grid label { font-size: 13px; font-weight: 600; min-width: 0; }
-dialog input { display: block; width: 100%; height: 36px; margin-top: 3px; padding: 0 9px; border: 1px solid #aeb7c1; border-radius: 5px; font-weight: 400; background: #fff; }
+dialog input { display: block; width: 100%; height: 36px; margin-top: 3px; padding: 0 9px; border: 1px solid var(--edge); border-radius: 5px; font-weight: 400; background: var(--input); }
 #saved-list { display: flex; flex-wrap: wrap; gap: 10px; margin: -4px 0 18px; }
 #saved-list > div { position: relative; }
 #saved-list .use { width: 150px; height: 62px; padding: 6px; border: 1px solid #aeb7c1; border-radius: 6px; background: #fff; }
 #saved-list .use:hover { border-color: var(--blue); background: #f3f7ff; }
 #saved-list img { width: 100%; height: 100%; object-fit: contain; }
-#saved-list .del { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; padding: 0; border: 1px solid #aeb7c1; border-radius: 50%; background: #fff; line-height: 1; }
+#saved-list .del { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: var(--card); line-height: 1; }
 .keep { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .keep input { width: 17px; height: 17px; margin: 0; }
 .ghost { position: absolute; border: 1.5px dashed var(--blue); background: #3b82f61f; border-radius: 2px; pointer-events: none; z-index: 7; }
 .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; flex-wrap: wrap; }
 .row .left { margin-right: auto; }
-#pad { display: block; width: 100%; aspect-ratio: 3; border: 1px solid #aeb7c1; border-radius: 6px; background: linear-gradient(#0000 74%, #c3cbd4 74% 74.6%, #0000 74.6%); touch-action: none; cursor: crosshair; }
-#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 11px 16px; border-radius: 7px; z-index: 20; max-width: calc(100vw - 32px); width: max-content; }
+#pad { display: block; width: 100%; aspect-ratio: 3; border: 1px solid #aeb7c1; border-radius: 6px; background: #fff linear-gradient(#0000 74%, #c3cbd4 74% 74.6%, #0000 74.6%); touch-action: none; cursor: crosshair; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--pop); color: #fff; padding: 11px 16px; border-radius: 7px; z-index: 20; max-width: calc(100vw - 32px); width: max-content; }
 #toast button { margin-left: 14px; border: 0; background: none; color: #a9c8ff; font-weight: 600; padding: 0; }
-#busy { position: fixed; inset: 0; display: grid; place-items: center; background: #e6e9edcc; z-index: 15; }
-#busy span { background: #fff; padding: 14px 20px; border-radius: 8px; box-shadow: 0 2px 14px #0002; font-weight: 600; }
+#busy { position: fixed; inset: 0; display: grid; place-items: center; background: var(--veil); z-index: 15; }
+#busy span { background: var(--card); padding: 14px 20px; border-radius: 8px; box-shadow: 0 2px 14px #0002; font-weight: 600; }
+@media (max-width: 1200px) { header { gap: 2px; } header > .btn { padding: 0 8px; } header > .sep { margin: 0 1px; } #zoom { min-width: 50px; } }
 @media (max-width: 980px) {
   header { padding: 6px 8px; gap: 2px; }
+  #format { padding: 4px 8px; }
   .btn .t { display: none; } .btn { padding: 0 10px; min-height: 40px; } .btn.main .t { display: inline; }
-  .sep { display: none; } .file { flex: 1 0 100%; order: -1; margin: 0 4px; } #filename { max-width: none; }
+  .sep { display: none; } .file { flex: 1 0 100%; order: -1; margin: 0 4px; } #filename { max-width: none; } .name .btn { min-height: 32px; padding: 0 9px; } #new-name { flex: 1; width: auto; min-width: 0; height: 32px; font-size: 16px; }
 }
-@media (max-width: 520px) { .grid { grid-template-columns: 1fr; } .drop { padding: 32px 20px; } .z { display: none !important; } }
+@media (max-width: 700px) { #start { padding: 60px 16px 24px; } #format { flex-wrap: wrap; gap: 4px 8px; } #font { flex: 1 1 100px; min-width: 0; } #scope { width: 56px; } #format .btn.line { padding: 0 8px; font-size: 13px; } .group .btn { width: 33px; } }
+@media (max-width: 520px) { .grid { grid-template-columns: 1fr; } .drop { padding: 32px 20px; } .z, header .open { display: none !important; } }
 </style>
 </head>
 <body>
 <header>
+  <button class="btn line" id="home" aria-label="My forms" title="My forms"><svg viewBox="0 0 20 20"><path d="M3 9.500 10 3.500l7 6M5 8.500V16h10V8.500M8.500 16v-4h3v4"/></svg></button>
   <button class="btn line open"><svg viewBox="0 0 20 20"><path d="M2.5 15.5v-11h5l2 2.5h8v8.500z"/></svg><span class="t">Open PDF</span></button>
-  <div class="file"><div id="filename"></div><div id="count" aria-live="polite"></div></div>
+  <div class="file"><div class="name"><span id="filename"></span><input id="new-name" aria-label="Name for the downloaded PDF" autocomplete="off" spellcheck="false" hidden><button class="btn" id="rename" aria-label="Rename" title="Rename the PDF you download"><svg viewBox="0 0 20 20"><path d="M4 16l.8-3.500L13.500 3.800l2.700 2.700-8.700 8.700zM11.800 5.500l2.700 2.700"/></svg></button></div><div id="count" aria-live="polite"></div></div>
   <button class="btn" id="add-text" aria-label="Add text box" title="Add text box" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M4 6V4h12v2M10 4v12M7.500 16h5"/></svg><span class="t">Add text box</span></button>
   <button class="btn" id="add-check" aria-label="Add tick" title="Add tick" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M4 10.500 8.500 15 16.500 5.500"/></svg><span class="t">Add tick</span></button>
   <button class="btn" id="add-sign" aria-label="Add signature" title="Add signature" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M2.500 16.500h15M4 13l1-3.500 7.500-7 2.500 2.500-7.500 7z"/></svg><span class="t">Sign</span></button>
@@ -125,23 +178,60 @@ dialog input { display: block; width: 100%; height: 36px; margin-top: 3px; paddi
   <button class="btn z" id="zoom-out" aria-label="Zoom out">−</button>
   <button class="btn z" id="zoom" title="Fit to window">100%</button>
   <button class="btn z" id="zoom-in" aria-label="Zoom in">+</button>
+  <button class="btn theme" aria-label="Dark mode" title="Dark mode" aria-pressed="false"><svg class="moon" viewBox="0 0 20 20"><path d="M16.500 12.300A7 7 0 0 1 7.700 3.500a7 7 0 1 0 8.800 8.800z"/></svg><svg class="sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.500"/><path d="M10 2v1.500M10 16.500V18M2 10h1.500M16.500 10H18M4.300 4.300l1.100 1.100M14.600 14.600l1.100 1.100M4.300 15.700l1.100-1.100M14.600 5.400l1.100-1.100"/></svg></button>
   <button class="btn main" id="download"><svg viewBox="0 0 20 20"><path d="M10 3v9.500M6 9l4 4 4-4M3.500 16.500h13"/></svg><span class="t">Download</span></button>
 </header>
+<div id="format" role="toolbar" aria-label="Text format">
+  <span id="scope" aria-live="polite">All boxes</span>
+  <select id="font" aria-label="Font" title="Font"><option value="form">Same as form</option></select>
+  <div class="group" id="size-group">
+    <button class="btn" id="smaller" aria-label="Smaller text" title="Smaller text">−</button>
+    <input id="size" inputmode="decimal" autocomplete="off" placeholder="Auto" aria-label="Text size" title="Text size. Clear it to fit automatically.">
+    <button class="btn" id="bigger" aria-label="Bigger text" title="Bigger text">+</button>
+  </div>
+  <div class="group" role="group" aria-label="Alignment">
+    <button class="btn" data-align="left" aria-label="Align left" title="Align left" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 8.500h8M3 12h14M3 15.500h8"/></svg></button>
+    <button class="btn" data-align="center" aria-label="Align centre" title="Align centre" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M3 5h14M6 8.500h8M3 12h14M6 15.500h8"/></svg></button>
+    <button class="btn" data-align="right" aria-label="Align right" title="Align right" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M3 5h14M9 8.500h8M3 12h14M9 15.500h8"/></svg></button>
+    <button class="btn" data-align="justify" aria-label="Justify" title="Justify" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 8.500h14M3 12h14M3 15.500h14"/></svg></button>
+  </div>
+  <div class="group" role="group" aria-label="Height in the box">
+    <button class="btn" data-valign="top" aria-label="Text at the top of the box" title="Text at the top of the box" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M3 3.500h14M10 17V7.500M6.500 11 10 7.500l3.500 3.500"/></svg></button>
+    <button class="btn" data-valign="middle" aria-label="Text in the middle of the box" title="Text in the middle of the box" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M3 10h14M10 2v5M7.800 5 10 7l2.200-2M10 18v-5M7.800 15 10 13l2.200 2"/></svg></button>
+    <button class="btn" data-valign="bottom" aria-label="Text at the bottom of the box" title="Text at the bottom of the box" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M3 16.500h14M10 3v9.500M6.500 9l3.500 3.500L13.500 9"/></svg></button>
+  </div>
+  <button class="btn line idle" id="apply-all" aria-haspopup="true" aria-expanded="false" title="Copy this box's font, size or alignment to every box">Apply to all<svg viewBox="0 0 20 20"><path d="M5 8l5 5 5-5"/></svg></button>
+</div>
+<div id="apply-menu" role="group" aria-label="Make every box use the same" hidden>
+  <p>Make every box use the same</p>
+  <button data-copy="font" id="all-font">Font</button>
+  <button data-copy="size" id="all-size">Size</button>
+  <button data-copy="font size">Font and size</button>
+  <button data-copy="align valign">Alignment</button>
+  <button data-copy="font size align valign">Everything</button>
+</div>
 
 <main id="start">
+  <button class="btn theme" aria-label="Dark mode" title="Dark mode" aria-pressed="false"><svg class="moon" viewBox="0 0 20 20"><path d="M16.500 12.300A7 7 0 0 1 7.700 3.500a7 7 0 1 0 8.800 8.800z"/></svg><svg class="sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.500"/><path d="M10 2v1.500M10 16.500V18M2 10h1.500M16.500 10H18M4.300 4.300l1.100 1.100M14.600 14.600l1.100 1.100M4.300 15.700l1.100-1.100M14.600 5.400l1.100-1.100"/></svg></button>
+  <div class="front">
   <div class="drop">
+    <img class="logo" src="/*ICON*/" alt="" width="64" height="64">
     <h1>Fill in a PDF form</h1>
     <p>Drop a PDF here. Text boxes appear on the blanks, so you can click and type.</p>
     <button class="btn main open">Choose a PDF</button>
-    <small>Your PDF and details stay on this device. Nothing is uploaded.<br>Version 3</small>
+    <small>Your PDF and details stay on this device. Nothing is uploaded.<br>Version 7</small>
+  </div>
+  <section id="forms" aria-labelledby="forms-title" hidden>
+    <div class="forms-head"><h2 id="forms-title">My forms</h2><button class="btn" id="delete-all">Delete all</button></div>
+    <p>Kept in this browser until you delete them. Anyone who uses this browser can open them.</p>
+    <ul id="form-list"></ul>
+  </section>
   </div>
 </main>
 <div id="stage"><div id="pages"></div></div>
 
 <div id="tools" hidden>
   <button tabindex="-1" id="move" aria-label="Drag to move" title="Drag to move"><svg viewBox="0 0 20 20"><path d="M10 2.500v15M2.500 10h15M8 4.500l2-2 2 2M8 15.500l2 2 2-2M4.500 8l-2 2 2 2M15.500 8l2 2-2 2"/></svg></button>
-  <button tabindex="-1" id="smaller" aria-label="Smaller text" title="Smaller text">A−</button>
-  <button tabindex="-1" id="bigger" aria-label="Bigger text" title="Bigger text">A+</button>
   <button tabindex="-1" id="copy" aria-label="Copy box" title="Copy box (Ctrl+D)"><svg viewBox="0 0 20 20"><path d="M7 7h9.500v9.500H7zM13 7V3.500H3.500V13H7"/></svg></button>
   <button tabindex="-1" id="remove" aria-label="Remove box" title="Remove box"><svg viewBox="0 0 20 20"><path d="M4 5.500h12M8 5.500v-2h4v2M5.500 5.500l.7 11h7.600l.7-11"/></svg></button>
 </div>
@@ -163,13 +253,16 @@ dialog input { display: block; width: 100%; height: 36px; margin-top: 3px; paddi
   <div class="row"><button class="btn left" id="clear-sign">Clear</button><button class="btn" data-close>Cancel</button><button class="btn main" id="use-sign">Place on page</button></div>
 </dialog>
 <dialog id="password"><form id="pw-form"><h2>Password needed</h2><p id="pw-msg"></p><input type="password" id="pw" aria-label="PDF password"><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn main">Open</button></div></form></dialog>
-<dialog id="leave"><h2>Open another PDF?</h2><p>What you typed in this one has not been downloaded and will be lost.</p><div class="row"><button class="btn" data-close>Keep editing</button><button class="btn main" id="leave-yes">Open another</button></div></dialog>
+<dialog id="delete-forms"><h2>Delete all your forms?</h2><p>This removes every form in the list from this browser, with everything typed in them. It cannot be undone. PDFs you have downloaded stay where they are.</p><div class="row"><button class="btn" data-close>Keep them</button><button class="btn main danger" id="delete-all-yes">Delete all</button></div></dialog>
+<dialog id="leave"><h2>Leave this form?</h2><p>This browser could not keep it, so what you typed will be lost unless you download it first.</p><div class="row"><button class="btn" data-close>Keep editing</button><button class="btn main" id="leave-yes">Leave anyway</button></div></dialog>
 <div id="toast" role="status" hidden></div>
 <div id="busy" hidden><span id="busy-text"></span></div>
 
 <script type="text/plain" id="pdf-worker">/*WORKER*/</script>
 <script>/*PDFJS*/</script>
 <script>/*PDFLIB*/</script>
+<script>/*FONTKIT*/</script>
+<!--FONTS-->
 <script>/*DETECT*/</script>
 <script>/*APP*/</script>
 </body>
